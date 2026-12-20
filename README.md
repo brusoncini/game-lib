@@ -55,6 +55,27 @@ Funcionalidades já implementadas:
 
 ---
 
+## 📁 Estrutura do projeto
+
+```text
+game-lib/
+├── backend/             # API Spring Boot, Gradle e testes Java
+│   ├── gradle/
+│   ├── src/main/        # Código, configurações e migrações Flyway
+│   ├── src/test/
+│   ├── build.gradle
+│   └── settings.gradle
+├── frontend/            # React, TypeScript e Vite
+│   ├── src/
+│   ├── tests/           # Playwright
+│   └── package.json
+├── docker-compose.yml   # PostgreSQL
+├── .env.example
+└── README.md
+```
+
+Execute os comandos abaixo na raiz do repositório, onde fica o `docker-compose.yml`, salvo indicação em contrário. O Gradle Wrapper está em `backend/` e usa o JDK 21.
+
 ## ▶️ Como rodar o projeto localmente
 
 ### 1. Clonar o repositório
@@ -71,7 +92,7 @@ cd game-lib
 
 A variável de ambiente `RAWG_API_KEY` é opcional para usar a biblioteca local. Sem ela, as consultas e importações da RAWG retornam HTTP 503.
 
-Nos perfis `dev` e `postgres`, salve `RAWG_API_KEY=sua-chave` no arquivo `.env` ao lado de `build.gradle`. Inicie o backend nessa pasta e reinicie-o ao alterar a chave. O frontend não precisa receber a chave.
+Nos perfis `dev` e `postgres`, salve `RAWG_API_KEY=sua-chave` no arquivo `.env` ao lado de `docker-compose.yml`. Reinicie a API ao alterar a chave. O frontend não precisa receber a chave.
 
 No PowerShell, você pode configurar (temporariamente):
 
@@ -86,8 +107,10 @@ Depois rode o projeto no mesmo terminal.
 No Windows PowerShell:
 
 ```powershell
-.\gradlew bootRun
+.\backend\gradlew.bat -p backend bootRun
 ```
+
+Se preferir, entre em `backend/` e execute `.\gradlew.bat bootRun`. Em ambos os casos, o Gradle inicia a aplicação na raiz do repositório para encontrar `.env` e `data/gamelib.mv.db`. Na IDE, importe o projeto Gradle de `backend/` e use a raiz do repositório como diretório de trabalho de `GamelibApplication`.
 
 A aplicação será iniciada em:
 
@@ -467,7 +490,7 @@ Com o Docker em execução, rode na raiz do projeto:
 
 ```powershell
 docker compose up -d --wait
-.\gradlew.bat bootRun --args="--spring.profiles.active=postgres"
+.\backend\gradlew.bat -p backend bootRun --args="--spring.profiles.active=postgres"
 ```
 
 O Flyway cria as tabelas na primeira execução. Os jogos ficam salvos no volume do Docker mesmo após reiniciar o contêiner.
@@ -479,7 +502,7 @@ O Flyway cria as tabelas na primeira execução. Os jogos ficam salvos no volume
 Para testar a inicialização da aplicação, os filtros, a paginação, a documentação da API e o comportamento sem a chave da RAWG, execute:
 
 ```powershell
-.\gradlew.bat test
+.\backend\gradlew.bat -p backend test
 ```
 
 ---

@@ -35,6 +35,11 @@ dependencies {
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
+// Mantém .env e data/ na raiz do repositório.
+tasks.named('bootRun') {
+	workingDir projectDir.parentFile
+}
+
 tasks.named('test') {
 	useJUnitPlatform()
 }

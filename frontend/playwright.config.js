@@ -10,7 +10,7 @@ export default defineConfig({
       command:
         (process.platform === "win32" ? "gradlew.bat" : "./gradlew") +
         ' bootRun --args="--server.port=18089 --server.address=127.0.0.1 --spring.profiles.active=dev --spring.datasource.url=jdbc:h2:mem:frontend_test"',
-      cwd: "..",
+      cwd: "../backend",
       url: "http://127.0.0.1:18089/v3/api-docs",
       timeout: 120000,
     },
