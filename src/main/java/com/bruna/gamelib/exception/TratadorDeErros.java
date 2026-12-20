@@ -1,6 +1,10 @@
 package com.bruna.gamelib.exception;
 
 import com.bruna.gamelib.dto.RespostaErro;
+import jakarta.validation.ConstraintViolationException;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -47,6 +51,12 @@ public class TratadorDeErros {
         return ResponseEntity.status(503).body(new RespostaErro(503, "RAWG indisponível", erro.getMessage()));
     }
 
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<RespostaErro> tratarStatus(ResponseStatusException erro) {
+        int codigo = erro.getStatusCode().value();
+        return ResponseEntity.status(codigo).body(new RespostaErro(codigo, "RAWG", erro.getReason()));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<RespostaErro> tratarErroGenerico(Exception erro) {
         RespostaErro resposta = new RespostaErro(
@@ -58,14 +68,24 @@ public class TratadorDeErros {
         return ResponseEntity.status(500).body(resposta);
     }
 
-    @ExceptionHandler(NotaInvalidaException.class)
-    public ResponseEntity<RespostaErro> tratarNotaInvalida(NotaInvalidaException erro) {
-        RespostaErro resposta = new RespostaErro(
-                400,
-                "Nota invalida",
-                erro.getMessage()
-        );
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<RespostaErro> tratarValidacao(MethodArgumentNotValidException erro) {
+        var campo = erro.getBindingResult().getFieldError();
+        return dadosInvalidos(campo == null ? "Verifique os campos enviados." : campo.getField() + ": " + campo.getDefaultMessage());
+    }
 
-        return ResponseEntity.badRequest().body(resposta);
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<RespostaErro> tratarRestricao(ConstraintViolationException erro) {
+        var campo = erro.getConstraintViolations().iterator().next();
+        return dadosInvalidos(campo.getPropertyPath() + ": " + campo.getMessage());
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<RespostaErro> tratarCorpoInvalido() {
+        return dadosInvalidos("Confira o JSON, os tipos dos campos e as datas no formato AAAA-MM-DD.");
+    }
+
+    private ResponseEntity<RespostaErro> dadosInvalidos(String mensagem) {
+        return ResponseEntity.badRequest().body(new RespostaErro(400, "Dados inválidos", mensagem));
     }
 }

@@ -5,15 +5,19 @@ import com.bruna.gamelib.dto.JogoRawgDTO;
 import com.bruna.gamelib.entity.Jogo;
 import com.bruna.gamelib.enums.StatusJogo;
 import com.bruna.gamelib.exception.JogoJaImportadoException;
-import com.bruna.gamelib.exception.NotaInvalidaException;
+import com.bruna.gamelib.dto.ProgressoJogoDTO;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.Validator;
 import com.bruna.gamelib.repository.JogoRepository;
 import org.springframework.data.domain.Example;
 import org.springframework.data.domain.ExampleMatcher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -23,7 +27,10 @@ public class JogoService {
     private final JogoRepository jogoRepository;
     private final RawgService rawgService;
 
-    public JogoService(JogoRepository jogoRepository, RawgService rawgService) {
+    private final Validator validator;
+
+    public JogoService(JogoRepository jogoRepository, RawgService rawgService, Validator validator) {
+        this.validator = validator;
         this.jogoRepository = jogoRepository;
         this.rawgService = rawgService;
     }
@@ -36,18 +43,64 @@ public class JogoService {
         return jogoRepository.findById(id);
     }
 
+    private void aplicarStatus(Jogo jogo, StatusJogo status) {
+        jogo.setStatus(status);
+        if (status == StatusJogo.JOGANDO && jogo.getDataInicio() == null) {
+            // Uma conclusão histórica impede inferir um início posterior a ela.
+            if (jogo.getDataConclusao() == null) {
+                jogo.setDataInicio(LocalDate.now());
+            }
+        } else if (status == StatusJogo.ZERADO && jogo.getDataConclusao() == null) {
+            jogo.setDataConclusao(LocalDate.now());
+        }
+    }
+
+    private void sincronizarCadastro(Jogo jogo) {
+        if (jogo.getDataConclusao() != null) {
+            jogo.setStatus(StatusJogo.ZERADO);
+        } else if (jogo.getDataInicio() != null && jogo.getStatus() != StatusJogo.ZERADO) {
+            jogo.setStatus(StatusJogo.JOGANDO);
+        } else {
+            aplicarStatus(jogo, jogo.getStatus());
+        }
+    }
+
     public Jogo salvarJogo(Jogo jogo) {
+        sincronizarCadastro(jogo);
         return jogoRepository.save(jogo);
     }
 
+    @Transactional
     public Optional<Jogo> atualizarJogo(Long id, Jogo jogoAtualizado) {
         return jogoRepository.findById(id).map(jogo -> {
             jogo.setNome(jogoAtualizado.getNome());
             jogo.setGenero(jogoAtualizado.getGenero());
             jogo.setPlataforma(jogoAtualizado.getPlataforma());
-            jogo.setStatus(jogoAtualizado.getStatus());
+            if (jogoAtualizado.getStatus() != null) {
+                jogo.setStatus(jogoAtualizado.getStatus());
+            }
             jogo.setFavorito(jogoAtualizado.getFavorito());
-            jogo.setRawgId(jogoAtualizado.getRawgId());
+            if (jogoAtualizado.getRawgId() != null) {
+                jogo.setRawgId(jogoAtualizado.getRawgId());
+            }
+            if (jogoAtualizado.getCapaUrl() != null) {
+                jogo.setCapaUrl(jogoAtualizado.getCapaUrl());
+            }
+            if (jogoAtualizado.getDataInicio() != null) {
+                jogo.setDataInicio(jogoAtualizado.getDataInicio());
+            }
+            if (jogoAtualizado.getDataConclusao() != null) {
+                jogo.setDataConclusao(jogoAtualizado.getDataConclusao());
+            }
+            if (jogoAtualizado.getDataInicio() != null || jogoAtualizado.getDataConclusao() != null) {
+                sincronizarCadastro(jogo);
+            } else if (jogoAtualizado.getStatus() != null) {
+                aplicarStatus(jogo, jogoAtualizado.getStatus());
+            }
+            validar(jogo);
+            if (jogoAtualizado.getHorasJogadas() != null) {
+                jogo.setHorasJogadas(jogoAtualizado.getHorasJogadas());
+            }
 
             return jogoRepository.save(jogo);
         });
@@ -76,9 +129,10 @@ public class JogoService {
 
         jogo.setRawgId(rawgId);
         jogo.setNome(jogoRawg.getNome());
+        jogo.setCapaUrl(jogoRawg.getCapaUrl());
         jogo.setGenero(jogoRawg.getGeneros());
         jogo.setPlataforma(jogoRawg.getPlataformas());
-        jogo.setStatus(status);
+        aplicarStatus(jogo, status);
         jogo.setFavorito(favorito);
 
         return jogoRepository.save(jogo);
@@ -105,7 +159,7 @@ public class JogoService {
 
     public Optional<Jogo> atualizarStatus(Long id, StatusJogo status) {
         return jogoRepository.findById(id).map(jogo -> {
-            jogo.setStatus(status);
+            aplicarStatus(jogo, status);
             return jogoRepository.save(jogo);
         });
     }
@@ -117,19 +171,60 @@ public class JogoService {
         });
     }
 
-    private void validarNotaPessoal(Integer notaPessoal) {
-        if (notaPessoal == null) {
-            return;
-        }
+    @Transactional
+    public Optional<Jogo> atualizarProgresso(Long id, ProgressoJogoDTO progresso) {
+        return jogoRepository.findForUpdateById(id).map(jogo -> {
+            if (progresso.horasJogadas() != null) {
+                jogo.setHorasJogadas(progresso.horasJogadas());
+            } else if (progresso.horasAdicionais() != null) {
+                jogo.setHorasJogadas(jogo.getHorasJogadas().add(progresso.horasAdicionais()));
+            }
+            if (progresso.dataInicio() != null) {
+                jogo.setDataInicio(progresso.dataInicio());
+            }
+            if (progresso.dataConclusao() != null) {
+                jogo.setDataConclusao(progresso.dataConclusao());
+            }
+            if (progresso.dataInicio() != null || progresso.dataConclusao() != null) {
+                jogo.setStatus(jogo.getDataConclusao() == null ? StatusJogo.JOGANDO : StatusJogo.ZERADO);
+            }
+            validar(jogo);
+            return jogoRepository.save(jogo);
+        });
+    }
 
-        if (notaPessoal < 0 || notaPessoal > 10) {
-            throw new NotaInvalidaException("A nota pessoal deve estar entre 0 e 10.");
+    private void validar(Jogo jogo) {
+        var erros = validator.validate(jogo);
+        if (!erros.isEmpty()) {
+            throw new ConstraintViolationException(erros);
         }
     }
 
-    public Optional<Jogo> atualizarAvaliacao(Long id, AvaliacaoJogoDTO avaliacao) {
-        validarNotaPessoal(avaliacao.getNotaPessoal());
+    public Optional<Jogo> vincularRawg(Long id, Integer rawgId) throws IOException, InterruptedException {
+        var local = jogoRepository.findById(id);
+        if (local.isEmpty()) {
+            return Optional.empty();
+        }
+        Jogo jogo = local.get();
+        if (jogo.getRawgId() != null || jogoRepository.existsByRawgId(rawgId)) {
+            throw new JogoJaImportadoException("O jogo local ou o ID da RAWG já possui vínculo.");
+        }
+        JogoRawgDTO dados = rawgService.buscarJogoPorId(rawgId);
+        jogo.setRawgId(rawgId);
+        if (dados.getCapaUrl() != null && !dados.getCapaUrl().isBlank()) {
+            jogo.setCapaUrl(dados.getCapaUrl());
+        }
+        if (jogo.getGenero() == null || jogo.getGenero().isBlank()) {
+            jogo.setGenero(dados.getGeneros());
+        }
+        if (jogo.getPlataforma() == null || jogo.getPlataforma().isBlank()) {
+            jogo.setPlataforma(dados.getPlataformas());
+        }
+        validar(jogo);
+        return Optional.of(jogoRepository.save(jogo));
+    }
 
+    public Optional<Jogo> atualizarAvaliacao(Long id, AvaliacaoJogoDTO avaliacao) {
         return jogoRepository.findById(id).map(jogo -> {
 
             if (avaliacao.getNotaPessoal() != null) {

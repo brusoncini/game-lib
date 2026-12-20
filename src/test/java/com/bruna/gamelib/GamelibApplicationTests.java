@@ -83,4 +83,102 @@ class GamelibApplicationTests {
                 .andExpect(jsonPath("$.paths['/api/jogos'].get.responses['400']").exists())
                 .andExpect(jsonPath("$.paths['/api/rawg/jogos'].get.summary").exists());
     }
+
+    @Test
+    void atualizaHorasSemPerderCapaOuDatas() throws Exception {
+        mvc.perform(post("/api/jogos").contentType("application/json").content("""
+                {"nome":"Nova","dataInicio":"2024-01-02","capaUrl":"https://example.org/capa.jpg"}
+                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("JOGANDO"))
+                .andExpect(jsonPath("$.horasJogadas").value(0));
+        Long id = jogos.findAll().getFirst().getId();
+        mvc.perform(patch("/api/jogos/{id}/progresso", id).contentType("application/json").content("""
+                {"horasJogadas":12.75,"dataConclusao":"2024-01-05"}
+                """))
+                .andExpect(status().isOk());
+        jogos.flush();
+        mvc.perform(get("/api/jogos/{id}", id))
+                .andExpect(jsonPath("$.status").value("ZERADO"))
+                .andExpect(jsonPath("$.horasJogadas").value(12.75))
+                .andExpect(jsonPath("$.dataInicio").value("2024-01-02"))
+                .andExpect(jsonPath("$.dataConclusao").value("2024-01-05"))
+                .andExpect(jsonPath("$.capaUrl").value("https://example.org/capa.jpg"))
+                .andExpect(jsonPath("$.ordemDatasValida").doesNotExist());
+    }
+
+    @Test
+    void comparaConclusaoComInicioSalvo() throws Exception {
+        Jogo jogo = salvar("Nova", null, null, false, StatusJogo.JOGANDO);
+        jogo.setDataInicio(java.time.LocalDate.of(2024, 3, 10));
+        jogos.flush();
+        mvc.perform(patch("/api/jogos/{id}/progresso", jogo.getId()).contentType("application/json")
+                        .content("{\"dataConclusao\":\"2024-03-09\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"nome\":\" \"}",
+            "{\"nome\":\"Nova\",\"horasJogadas\":-1}",
+            "{\"nome\":\"Nova\",\"horasJogadas\":0.001}",
+            "{\"nome\":\"Nova\",\"dataInicio\":\"2999-01-01\"}",
+            "{\"nome\":\"Nova\",\"dataInicio\":\"inválida\"}",
+            "{\"nome\":\"Nova\",\"dataInicio\":\"2024-05-20\",\"dataConclusao\":\"2024-05-19\"}",
+            "{\"nome\":\"Nova\",\"capaUrl\":\"arquivo\"}",
+            "{\"nome\":\"Nova\",\"notaPessoal\":11}"
+    })
+    void rejeitaCadastroInvalido(String corpo) throws Exception {
+        mvc.perform(post("/api/jogos").contentType("application/json").content(corpo))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
+    void rejeitaNotaInvalida() throws Exception {
+        mvc.perform(patch("/api/jogos/1/avaliacao").contentType("application/json")
+                        .content("{\"notaPessoal\":-1}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void somaSessaoAoTotal() throws Exception {
+        Long id = salvar("Nova", null, null, false, StatusJogo.JOGANDO).getId();
+        String url = "/api/jogos/{id}/progresso";
+        mvc.perform(patch(url, id).contentType("application/json").content("{\"horasJogadas\":87.5}"))
+                .andExpect(status().isOk());
+        mvc.perform(patch(url, id).contentType("application/json").content("{\"horasAdicionais\":1.25}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.horasJogadas").value(88.75));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"horasAdicionais\":-1}", "{\"horasAdicionais\":2,\"horasJogadas\":1}"})
+    void rejeitaIncrementoInvalido(String corpo) throws Exception {
+        mvc.perform(patch("/api/jogos/2/progresso").contentType("application/json").content(corpo))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void statusPreencheDatasSemSobrescreverHistorico() throws Exception {
+        Jogo jogo = salvar("Nova", null, null, false, StatusJogo.QUERO_JOGAR);
+        String url = "/api/jogos/{id}/status";
+        String hoje = java.time.LocalDate.now().toString();
+        mvc.perform(patch(url, jogo.getId()).param("status", "JOGANDO"))
+                .andExpect(jsonPath("$.dataInicio").value(hoje));
+        jogo.setDataInicio(java.time.LocalDate.of(2024, 1, 1));
+        mvc.perform(patch(url, jogo.getId()).param("status", "ZERADO"))
+                .andExpect(jsonPath("$.dataInicio").value("2024-01-01"))
+                .andExpect(jsonPath("$.dataConclusao").value(hoje));
+    }
+
+    @Test
+    void vinculoExigeChaveEJogoLocal() throws Exception {
+        Jogo jogo = salvar("Nova", null, null, false, StatusJogo.JOGANDO);
+        mvc.perform(patch("/api/jogos/{id}/rawg/42", jogo.getId())).andExpect(status().isServiceUnavailable());
+        mvc.perform(patch("/api/jogos/-1/rawg/42")).andExpect(status().isNotFound());
+        jogo.setRawgId(42);
+        mvc.perform(patch("/api/jogos/{id}/rawg/42", jogo.getId())).andExpect(status().isConflict());
+    }
 }

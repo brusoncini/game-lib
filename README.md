@@ -19,7 +19,8 @@ Funcionalidades já implementadas:
 
 - Busca de jogos na API externa RAWG.
 - Cadastro manual de jogos no banco local.
-- Importação de jogos da RAWG para o banco local.
+- Importação de jogos da RAWG com a URL da capa, quando disponível.
+- Registro de horas jogadas e datas de início e conclusão.
 - Listagem paginada de jogos salvos.
 - Busca local por nome, gênero e plataforma.
 - Filtro por status e favorito.
@@ -38,6 +39,7 @@ Funcionalidades já implementadas:
 - Spring Boot 3.5.7
 - Spring Web
 - Spring Data JPA
+- Bean Validation
 - H2 Database
 - PostgreSQL
 - Docker Compose
@@ -144,7 +146,7 @@ GET /api/rawg/jogos?nome=minecraft
 #### Buscar jogo da RAWG por ID
 
 ```http
-GET /api/rawg/jogos/{idRawg}
+GET /api/rawg/jogos/{rawgId}
 ```
 
 ---
@@ -209,6 +211,8 @@ Exemplo de body:
 }
 ```
 
+O nome é obrigatório. Você também pode enviar `capaUrl` (HTTP ou HTTPS), `horasJogadas`, `dataInicio` e `dataConclusao` no cadastro. Jogos anteriores à migração V2 começam com zero horas e sem capa ou datas.
+
 #### Atualizar jogo completo
 
 ```http
@@ -219,7 +223,7 @@ Exemplo de body:
 
 ```json
 {
-  "idRawg": 9767,
+  "rawgId": 9767,
   "nome": "Hollow Knight",
   "genero": "Metroidvania",
   "plataforma": "PC",
@@ -243,7 +247,7 @@ DELETE /api/jogos/{id}
 #### Importar jogo da RAWG para o banco local
 
 ```http
-POST /api/jogos/importar/{idRawg}
+POST /api/jogos/importar/{rawgId}
 ```
 
 ---
@@ -261,6 +265,46 @@ PATCH /api/jogos/{id}/status?status=ZERADO
 ```http
 PATCH /api/jogos/{id}/favorito?favorito=true
 ```
+
+#### Atualizar progresso
+
+```http
+PATCH /api/jogos/{id}/progresso
+```
+
+```json
+{
+  "horasJogadas": 12.5,
+  "dataInicio": "2025-02-01",
+  "dataConclusao": "2025-02-18"
+}
+```
+
+Envie o total acumulado de horas. Por exemplo, `12.5` equivale a 12 horas e 30 minutos. O valor deve ser positivo ou zero, com até duas casas decimais.
+
+Para somar uma sessão de uma hora e meia, envie apenas:
+
+```json
+{ "horasAdicionais": 1.5 }
+```
+
+O incremento precisa ser positivo. Envie apenas um dos campos de horas por requisição. Repetir um incremento soma a sessão novamente.
+
+O PATCH preserva campos omitidos ou nulos. O PUT preserva a capa, o vínculo e as datas quando omitidos. Datas futuras ou conclusão anterior ao início retornam HTTP 400.
+
+- Informar o início marca o jogo como `JOGANDO`. Se houver conclusão, prevalece `ZERADO`.
+- Mudar o status para `JOGANDO` ou `ZERADO` preenche a respectiva data com o dia atual quando ausente. Uma conclusão já registrada impede a criação automática de um início posterior.
+- Para corrigir um jogo antigo que já tem conclusão, use `PATCH /api/jogos/{id}/status?status=ZERADO`. A data original será mantida.
+
+#### Vincular um jogo manual à RAWG
+
+Busque o título em `GET /api/rawg/jogos?nome=witcher` e escolha o ID da edição correta.
+
+```http
+PATCH /api/jogos/{id}/rawg/{rawgId}
+```
+
+Use o ID local em `id` e o ID externo em `rawgId`. A operação exige `RAWG_API_KEY`, atualiza a capa quando disponível e completa gênero e plataforma se estiverem vazios. O nome, o progresso e a avaliação são preservados. Um vínculo já existente retorna HTTP 409.
 
 #### Atualizar avaliação pessoal
 
@@ -293,7 +337,7 @@ Ou apenas o comentário:
 }
 ```
 
-A nota pessoal deve estar entre 0 e 10.
+A nota pessoal deve estar entre 0 e 10. O comentário aceita até 1000 caracteres. Dados inválidos retornam HTTP 400.
 
 ---
 

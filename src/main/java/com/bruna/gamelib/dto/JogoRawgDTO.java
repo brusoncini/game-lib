@@ -8,6 +8,15 @@ public class JogoRawgDTO {
     private Double nota;
     private String generos;
     private String plataformas;
+    private String capaUrl;
+
+    public String getCapaUrl() {
+        return capaUrl;
+    }
+
+    public void setCapaUrl(String capaUrl) {
+        this.capaUrl = capaUrl;
+    }
 
     public JogoRawgDTO() {
     }

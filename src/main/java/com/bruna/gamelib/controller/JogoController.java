@@ -1,6 +1,8 @@
 package com.bruna.gamelib.controller;
 
 import com.bruna.gamelib.dto.AvaliacaoJogoDTO;
+import com.bruna.gamelib.dto.ProgressoJogoDTO;
+import jakarta.validation.Valid;
 import com.bruna.gamelib.dto.RespostaErro;
 import com.bruna.gamelib.dto.RespostaPaginaDTO;
 import com.bruna.gamelib.entity.Jogo;
@@ -74,18 +76,20 @@ public class JogoController {
 
     @Operation(summary = "Salvar jogo manualmente")
     @ApiResponse(responseCode = "200", description = "Operação concluída", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "Dados inválidos", content = @Content(schema = @Schema(implementation = RespostaErro.class)))
     @PostMapping
-    public Jogo salvarJogo(@RequestBody Jogo jogo) {
+    public Jogo salvarJogo(@Valid @RequestBody Jogo jogo) {
         return jogoService.salvarJogo(jogo);
     }
 
     @Operation(summary = "Atualizar cadastro do jogo")
     @ApiResponse(responseCode = "200", description = "Operação concluída", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "404", description = "Jogo não encontrado", content = @Content)
+    @ApiResponse(responseCode = "400", description = "Dados inválidos", content = @Content(schema = @Schema(implementation = RespostaErro.class)))
     @PutMapping("/{id}")
     public ResponseEntity<Jogo> atualizarJogo(
             @PathVariable Long id,
-            @RequestBody Jogo jogo) {
+            @Valid @RequestBody Jogo jogo) {
         return jogoService.atualizarJogo(id, jogo).map(ResponseEntity::ok).orElse(ResponseEntity.notFound().build());
     }
 
@@ -146,12 +150,34 @@ public class JogoController {
     @Operation(summary = "Atualizar nota de 0 a 10 ou comentário")
     @ApiResponse(responseCode = "200", description = "Operação concluída", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "404", description = "Jogo não encontrado", content = @Content)
-    @ApiResponse(responseCode = "400", description = "Nota inválida", content = @Content(schema = @Schema(implementation = RespostaErro.class)))
+    @ApiResponse(responseCode = "400", description = "Nota ou comentário inválido", content = @Content(schema = @Schema(implementation = RespostaErro.class)))
     @PatchMapping("/{id}/avaliacao")
     public ResponseEntity<Jogo> atualizarAvaliacao(
             @PathVariable Long id,
-            @RequestBody AvaliacaoJogoDTO avaliacao
+            @Valid @RequestBody AvaliacaoJogoDTO avaliacao
     ) {
         return jogoService.atualizarAvaliacao(id, avaliacao).map(ResponseEntity::ok).orElse(ResponseEntity.notFound().build());
+    }
+
+    @Operation(summary = "Atualizar progresso", description = "horasJogadas substitui o total e horasAdicionais soma uma sessão. Início marca JOGANDO e conclusão marca ZERADO.")
+    @ApiResponse(responseCode = "200", description = "Progresso atualizado", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "Dados inválidos", content = @Content(schema = @Schema(implementation = RespostaErro.class)))
+    @ApiResponse(responseCode = "404", description = "Jogo não encontrado", content = @Content)
+    @PatchMapping("/{id}/progresso")
+    public ResponseEntity<Jogo> atualizarProgresso(@PathVariable Long id, @Valid @RequestBody ProgressoJogoDTO progresso) {
+        return jogoService.atualizarProgresso(id, progresso)
+                .map(ResponseEntity::ok).orElse(ResponseEntity.notFound().build());
+    }
+
+    @Operation(summary = "Vincular jogo manual à RAWG e buscar capa, gênero e plataformas")
+    @ApiResponse(responseCode = "200", description = "Jogo vinculado", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "404", description = "Jogo local ou externo não encontrado", content = @Content)
+    @ApiResponse(responseCode = "409", description = "Vínculo já existente", content = @Content(schema = @Schema(implementation = RespostaErro.class)))
+    @ApiResponse(responseCode = "503", description = "RAWG não configurada", content = @Content(schema = @Schema(implementation = RespostaErro.class)))
+    @PatchMapping("/{id}/rawg/{rawgId}")
+    public ResponseEntity<Jogo> vincularRawg(@PathVariable Long id, @PathVariable Integer rawgId)
+            throws IOException, InterruptedException {
+        return jogoService.vincularRawg(id, rawgId)
+                .map(ResponseEntity::ok).orElse(ResponseEntity.notFound().build());
     }
 }

@@ -6,6 +6,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.net.URI;
@@ -111,7 +113,9 @@ public class RawgService {
         String generos = montarGeneros(jogo.get("genres"));
         String plataformas = montarPlataformas(jogo.get("platforms"));
 
-        return new JogoRawgDTO(id, nomeJogo, dataLancamento, nota, generos, plataformas);
+        JogoRawgDTO dto = new JogoRawgDTO(id, nomeJogo, dataLancamento, nota, generos, plataformas);
+        dto.setCapaUrl(jogo.path("background_image").asText(null));
+        return dto;
     }
 
     public JogoRawgDTO buscarJogoPorId(Integer id) throws IOException, InterruptedException {
@@ -125,11 +129,17 @@ public class RawgService {
         HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
 
         if (response.statusCode() == 404) {
-            return null;
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Jogo não encontrado na RAWG.");
+        }
+        if (response.statusCode() != 200) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Não foi possível consultar a RAWG.");
         }
 
         JsonNode jogo = objectMapper.readTree(response.body());
 
+        if (!id.equals(jogo.path("id").asInt()) || !jogo.path("name").isTextual()) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Resposta inválida da RAWG.");
+        }
         return converterParaDTO(jogo);
     }
 
