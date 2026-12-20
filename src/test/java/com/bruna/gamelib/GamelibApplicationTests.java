@@ -148,12 +148,14 @@ class GamelibApplicationTests {
 
     @Test
     void somaSessaoAoTotal() throws Exception {
-        Long id = salvar("Nova", null, null, false, StatusJogo.JOGANDO).getId();
+        Long id = salvar("Nova", null, null, false, StatusJogo.QUERO_JOGAR).getId();
         String url = "/api/jogos/{id}/progresso";
         mvc.perform(patch(url, id).contentType("application/json").content("{\"horasJogadas\":87.5}"))
                 .andExpect(status().isOk());
         mvc.perform(patch(url, id).contentType("application/json").content("{\"horasAdicionais\":1.25}"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("JOGANDO"))
+                .andExpect(jsonPath("$.dataInicio").isNotEmpty())
                 .andExpect(jsonPath("$.horasJogadas").value(88.75));
     }
 

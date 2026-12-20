@@ -53,6 +53,13 @@ public class JogoService {
         }
     }
 
+    private void sincronizarHoras(Jogo jogo) {
+        if (jogo.getHorasJogadas() != null && jogo.getHorasJogadas().signum() > 0
+                && jogo.getDataConclusao() == null) {
+            aplicarStatus(jogo, StatusJogo.JOGANDO);
+        }
+    }
+
     private void sincronizarCadastro(Jogo jogo) {
         if (jogo.getDataConclusao() != null) {
             jogo.setStatus(StatusJogo.ZERADO);
@@ -67,6 +74,7 @@ public class JogoService {
         jogo.setId(null);
         jogo.setUsuarioId(usuario.id());
         sincronizarCadastro(jogo);
+        sincronizarHoras(jogo);
         return jogoRepository.save(jogo);
     }
 
@@ -80,6 +88,12 @@ public class JogoService {
                 jogo.setStatus(jogoAtualizado.getStatus());
             }
             jogo.setFavorito(jogoAtualizado.getFavorito());
+            if (jogoAtualizado.getNotaPessoal() != null) {
+                jogo.setNotaPessoal(jogoAtualizado.getNotaPessoal());
+            }
+            if (jogoAtualizado.getComentario() != null) {
+                jogo.setComentario(jogoAtualizado.getComentario());
+            }
             if (jogoAtualizado.getRawgId() != null) {
                 jogo.setRawgId(jogoAtualizado.getRawgId());
             }
@@ -97,10 +111,11 @@ public class JogoService {
             } else if (jogoAtualizado.getStatus() != null) {
                 aplicarStatus(jogo, jogoAtualizado.getStatus());
             }
-            validar(jogo);
             if (jogoAtualizado.getHorasJogadas() != null) {
                 jogo.setHorasJogadas(jogoAtualizado.getHorasJogadas());
+                sincronizarHoras(jogo);
             }
+            validar(jogo);
 
             return jogoRepository.save(jogo);
         });
@@ -186,6 +201,9 @@ public class JogoService {
             }
             if (progresso.dataInicio() != null || progresso.dataConclusao() != null) {
                 jogo.setStatus(jogo.getDataConclusao() == null ? StatusJogo.JOGANDO : StatusJogo.ZERADO);
+            }
+            if (progresso.horasJogadas() != null || progresso.horasAdicionais() != null) {
+                sincronizarHoras(jogo);
             }
             validar(jogo);
             return jogoRepository.save(jogo);

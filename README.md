@@ -71,6 +71,8 @@ cd game-lib
 
 A variável de ambiente `RAWG_API_KEY` é opcional para usar a biblioteca local. Sem ela, as consultas e importações da RAWG retornam HTTP 503.
 
+Nos perfis `dev` e `postgres`, salve `RAWG_API_KEY=sua-chave` no arquivo `.env` ao lado de `build.gradle`. Inicie o backend nessa pasta e reinicie-o ao alterar a chave. O frontend não precisa receber a chave.
+
 No PowerShell, você pode configurar (temporariamente):
 
 ```powershell
@@ -92,6 +94,30 @@ A aplicação será iniciada em:
 ```txt
 http://localhost:8080
 ```
+
+---
+
+## 🕹️ Frontend com React e TypeScript
+
+O frontend inclui cadastro, login, biblioteca com capas, filtros, favoritos, importação da RAWG, registro de progresso, avaliações e dashboard com gráficos.
+
+Com a API atual rodando na porta 8080, abra outro terminal na raiz do projeto. Use Node.js 22.12 ou superior.
+
+```powershell
+cd frontend
+npm.cmd ci
+npm.cmd run dev
+```
+
+Acesse [GameLib](http://localhost:5173). Se a API estiver em outra porta, defina `$env:API_URL="http://127.0.0.1:8081"` antes de iniciar o Vite. Use a porta da instância que contém as rotas de autenticação e dashboard.
+
+O Vite encaminha `/api` para o Spring Boot. A chave da RAWG e as credenciais do banco ficam no backend. A sessão da interface usa o armazenamento da aba. Ao sair, o token é removido da aba.
+
+### Build e teste de navegador
+
+Na pasta `frontend`, execute `npm.cmd run build` para gerar `dist`. Na hospedagem, encaminhe `/api` para o backend na mesma origem.
+
+Execute `npm.cmd test` para testar a interface com Playwright e JDK 21. O teste inicia o Spring Boot com H2 em memória na porta 18089 e o Vite na 5179. Usa Edge no Windows e Chromium nos demais sistemas.
 
 ---
 
