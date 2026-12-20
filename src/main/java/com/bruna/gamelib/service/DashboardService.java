@@ -4,6 +4,7 @@ import com.bruna.gamelib.dto.DashboardDTO;
 import com.bruna.gamelib.dto.DashboardDTO.ItemRanking;
 import com.bruna.gamelib.enums.StatusJogo;
 import com.bruna.gamelib.repository.JogoRepository;
+import com.bruna.gamelib.security.UsuarioAtual;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -12,9 +13,11 @@ import java.util.*;
 
 @Service
 public class DashboardService {
+    private final UsuarioAtual usuario;
     private final JogoRepository jogos;
 
-    public DashboardService(JogoRepository jogos) {
+    public DashboardService(JogoRepository jogos, UsuarioAtual usuario) {
+        this.usuario = usuario;
         this.jogos = jogos;
     }
 
@@ -28,7 +31,7 @@ public class DashboardService {
         long total = 0, semStatus = 0, favoritos = 0, avaliados = 0, notas = 0;
         BigDecimal horas = BigDecimal.ZERO;
 
-        for (var grupo : jogos.agruparParaDashboard()) {
+        for (var grupo : jogos.agruparParaDashboard(usuario.id())) {
             long quantidade = grupo.getQuantidade();
             total += quantidade;
             if (grupo.getStatus() == null) {

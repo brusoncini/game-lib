@@ -19,13 +19,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = "RAWG_API_KEY=")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@org.springframework.security.test.context.support.WithMockUser(username = "10001")
+@org.springframework.test.context.jdbc.Sql(statements = "insert into usuario(id,email,senha_hash) values(10001,'teste@example.org','teste')")
 @Transactional
 class GamelibApplicationTests {
     @Autowired MockMvc mvc;
     @Autowired JogoRepository jogos;
 
     private Jogo salvar(String nome, String genero, String plataforma, boolean favorito, StatusJogo status) {
-        return jogos.save(new Jogo(null, null, nome, genero, plataforma, favorito, status, null, null));
+        Jogo jogo = new Jogo(null, null, nome, genero, plataforma, favorito, status, null, null);
+        jogo.setUsuarioId(10001L);
+        return jogos.save(jogo);
     }
 
     @Test

@@ -17,6 +17,8 @@ O projeto permite buscar jogos na RAWG, importar jogos para a biblioteca local, 
 
 Funcionalidades já implementadas:
 
+- Cadastro e login com e-mail e senha.
+- Biblioteca e dashboard individuais por usuário.
 - Busca de jogos na API externa RAWG.
 - Cadastro manual de jogos no banco local.
 - Importação de jogos da RAWG com a URL da capa, quando disponível.
@@ -38,6 +40,7 @@ Funcionalidades já implementadas:
 
 - Java 21
 - Spring Boot 3.5.7
+- Spring Security, JWT e BCrypt
 - Spring Web
 - Spring Data JPA
 - Bean Validation
@@ -108,15 +111,56 @@ http://localhost:8080/v3/api-docs
 
 ---
 
-## 🎲 H2 Console
+## 🔐 Cadastro e login
 
-Durante o desenvolvimento, o projeto utiliza banco H2.
+No Swagger, abra **Autenticação**. Crie uma conta com `POST /api/auth/cadastro` e use o mesmo corpo em `POST /api/auth/login`. Substitua os valores de exemplo por um e-mail e uma senha próprios.
 
-Acesse:
-
-```txt
-http://localhost:8080/h2-console
+```json
+{
+  "email": "jogador@example.com",
+  "senha": "substitua-por-uma-senha-unica"
+}
 ```
+
+A senha deve ter pelo menos 8 caracteres e até 72 bytes em UTF-8. O cadastro retorna o ID da conta e o e-mail. O login retorna `token` e `expiraEm`.
+
+1. Copie apenas o valor de `token`.
+2. Clique em **Authorize** no Swagger, cole o token sem o prefixo `Bearer` e confirme.
+3. Consulte `GET /api/jogos` e `GET /api/dashboard`. Cada conta vê apenas os próprios dados.
+
+Em outros clientes HTTP, envie `Authorization: Bearer <token>`. Faça login novamente após uma hora. Sem autenticação, os endpoints protegidos retornam HTTP 401. Jogos de outras contas retornam HTTP 404. A chave da RAWG continua separada do login.
+
+### Chave de assinatura
+
+Por padrão, a aplicação gera uma chave aleatória ao iniciar. Reiniciar invalida os tokens existentes. Para manter sessões entre reinícios, configure `JWT_SECRET` com pelo menos 32 bytes aleatórios em Base64. Use uma chave exclusiva por ambiente. O perfil `postgres` também lê essa variável do `.env`. Mantenha o segredo fora do Git.
+
+### Jogos anteriores à Sprint 3
+
+A migração V3 preserva os jogos antigos sem atribuir um dono automaticamente. Por isso, uma conta recém-criada começa vazia. Para vincular os registros, o administrador deve confirmar o ID e o e-mail retornados pelo cadastro e conferir os jogos sem dono.
+
+No PostgreSQL local, abra o terminal SQL:
+
+```powershell
+docker compose exec postgres psql -U gamelib -d gamelib
+```
+
+```sql
+SELECT id, email FROM usuario;
+SELECT id, nome FROM jogo WHERE usuario_id IS NULL;
+```
+
+O exemplo abaixo associa somente o jogo 2. Substitua os IDs e o e-mail pelos valores conferidos no seu banco.
+
+```sql
+UPDATE jogo
+SET usuario_id = u.id
+FROM usuario u
+WHERE u.id = 1 AND u.email = 'jogador@example.com'
+  AND jogo.id = 2 AND jogo.usuario_id IS NULL
+RETURNING jogo.id, jogo.nome, jogo.usuario_id;
+```
+
+O perfil `dev` mantém o H2 em arquivo. O console web do H2 fica desativado.
 
 ---
 
@@ -142,7 +186,7 @@ ABANDONADO
 GET /api/dashboard
 ```
 
-Consulte as estatísticas de todos os jogos salvos, sem precisar de uma chave da RAWG.
+Consulte as estatísticas da biblioteca autenticada, sem precisar de uma chave da RAWG.
 
 Exemplo de resposta para uma biblioteca com dois jogos:
 

@@ -10,6 +10,7 @@ import java.util.List;
 import org.springframework.web.bind.annotation.*;
 
 @Tag(name = "RAWG", description = "Consultas ao catálogo externo sem salvar jogos")
+@io.swagger.v3.oas.annotations.security.SecurityRequirement(name = "bearerAuth")
 @RestController
 @RequestMapping("/api/rawg")
 public class RawgController {

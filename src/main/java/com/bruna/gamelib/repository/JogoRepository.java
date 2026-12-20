@@ -12,12 +12,12 @@ import java.util.List;
 import java.util.Optional;
 
 public interface JogoRepository extends JpaRepository<Jogo, Long> {
-    Optional<Jogo> findByRawgId(Integer rawgId);
+    Optional<Jogo> findByIdAndUsuarioId(Long id, Long usuarioId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<Jogo> findForUpdateById(Long id);
+    Optional<Jogo> findForUpdateByIdAndUsuarioId(Long id, Long usuarioId);
 
-    boolean existsByRawgId(Integer rawgId);
+    boolean existsByRawgIdAndUsuarioId(Integer rawgId, Long usuarioId);
 
     interface GrupoDashboard {
         StatusJogo getStatus();
@@ -36,9 +36,9 @@ public interface JogoRepository extends JpaRepository<Jogo, Long> {
                    sum(case when j.favorito = true then 1 else 0 end) as favoritos,
                    count(j.notaPessoal) as avaliacoes, sum(j.notaPessoal) as somaNotas,
                    sum(j.horasJogadas) as horas
-            from Jogo j
+            from Jogo j where j.usuarioId = :usuarioId
             group by j.status, j.genero, j.plataforma
             order by j.genero, j.plataforma
             """)
-    List<GrupoDashboard> agruparParaDashboard();
+    List<GrupoDashboard> agruparParaDashboard(Long usuarioId);
 }

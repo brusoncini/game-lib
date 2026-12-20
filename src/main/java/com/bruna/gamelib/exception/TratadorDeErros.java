@@ -54,7 +54,12 @@ public class TratadorDeErros {
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<RespostaErro> tratarStatus(ResponseStatusException erro) {
         int codigo = erro.getStatusCode().value();
-        return ResponseEntity.status(codigo).body(new RespostaErro(codigo, "RAWG", erro.getReason()));
+        return ResponseEntity.status(codigo).body(new RespostaErro(codigo, erro.getStatusCode().toString(), erro.getReason()));
+    }
+
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    public ResponseEntity<RespostaErro> tratarConflito() {
+        return ResponseEntity.status(409).body(new RespostaErro(409, "Conflito", "Registro duplicado ou incompatível."));
     }
 
     @ExceptionHandler(Exception.class)

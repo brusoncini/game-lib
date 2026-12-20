@@ -43,7 +43,7 @@ class ImportacaoTests {
             ReflectionTestUtils.setField(rawg, "apiUrl", "http://127.0.0.1:" + servidor.getAddress().getPort());
             var jogos = mock(JogoRepository.class);
             when(jogos.save(any())).thenAnswer(chamada -> chamada.getArgument(0));
-            var service = new JogoService(jogos, rawg, mock(Validator.class));
+            var service = new JogoService(jogos, rawg, mock(Validator.class), mock(com.bruna.gamelib.security.UsuarioAtual.class));
             var jogo = service.importarJogoDaRawg(42, StatusJogo.QUERO_JOGAR, false);
             assertEquals(capa, jogo.getCapaUrl());
             assertEquals("Nova", jogo.getNome());
@@ -57,13 +57,13 @@ class ImportacaoTests {
         var local = new Jogo(2L, null, "Nova", null, "PC", true, StatusJogo.ZERADO, 9, "Bom");
         local.setHorasJogadas(new BigDecimal("87.5"));
         var jogos = mock(JogoRepository.class);
-        when(jogos.findById(2L)).thenReturn(Optional.of(local));
+        when(jogos.findByIdAndUsuarioId(2L, 0L)).thenReturn(Optional.of(local));
         when(jogos.save(local)).thenReturn(local);
         var rawg = mock(RawgService.class);
         var dados = new com.bruna.gamelib.dto.JogoRawgDTO(42, "Outro nome", null, null, "RPG", "PC, Switch");
         dados.setCapaUrl("https://example.org/capa.jpg");
         when(rawg.buscarJogoPorId(42)).thenReturn(dados);
-        var service = new JogoService(jogos, rawg, mock(Validator.class));
+        var service = new JogoService(jogos, rawg, mock(Validator.class), mock(com.bruna.gamelib.security.UsuarioAtual.class));
         var jogo = service.vincularRawg(2L, 42).orElseThrow();
         assertEquals(42, jogo.getRawgId());
         assertEquals("Nova", jogo.getNome());

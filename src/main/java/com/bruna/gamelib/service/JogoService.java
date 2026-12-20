@@ -9,6 +9,7 @@ import com.bruna.gamelib.dto.ProgressoJogoDTO;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 import com.bruna.gamelib.repository.JogoRepository;
+import com.bruna.gamelib.security.UsuarioAtual;
 import org.springframework.data.domain.Example;
 import org.springframework.data.domain.ExampleMatcher;
 import org.springframework.data.domain.Page;
@@ -18,29 +19,26 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
 import java.time.LocalDate;
-import java.util.List;
 import java.util.Optional;
 
 @Service
 public class JogoService {
 
+    private final UsuarioAtual usuario;
     private final JogoRepository jogoRepository;
     private final RawgService rawgService;
 
     private final Validator validator;
 
-    public JogoService(JogoRepository jogoRepository, RawgService rawgService, Validator validator) {
+    public JogoService(JogoRepository jogoRepository, RawgService rawgService, Validator validator, UsuarioAtual usuario) {
+        this.usuario = usuario;
         this.validator = validator;
         this.jogoRepository = jogoRepository;
         this.rawgService = rawgService;
     }
 
-    public List<Jogo> listarJogos() {
-        return jogoRepository.findAll();
-    }
-
     public Optional<Jogo> buscarJogoPorId(Long id) {
-        return jogoRepository.findById(id);
+        return jogoRepository.findByIdAndUsuarioId(id, usuario.id());
     }
 
     private void aplicarStatus(Jogo jogo, StatusJogo status) {
@@ -66,13 +64,15 @@ public class JogoService {
     }
 
     public Jogo salvarJogo(Jogo jogo) {
+        jogo.setId(null);
+        jogo.setUsuarioId(usuario.id());
         sincronizarCadastro(jogo);
         return jogoRepository.save(jogo);
     }
 
     @Transactional
     public Optional<Jogo> atualizarJogo(Long id, Jogo jogoAtualizado) {
-        return jogoRepository.findById(id).map(jogo -> {
+        return jogoRepository.findByIdAndUsuarioId(id, usuario.id()).map(jogo -> {
             jogo.setNome(jogoAtualizado.getNome());
             jogo.setGenero(jogoAtualizado.getGenero());
             jogo.setPlataforma(jogoAtualizado.getPlataforma());
@@ -106,19 +106,16 @@ public class JogoService {
         });
     }
 
+    @Transactional
     public boolean deletarJogo(Long id) {
-        if (!jogoRepository.existsById(id)) {
-            return false;
-        }
-
-        jogoRepository.deleteById(id);
-        return true;
+        return buscarJogoPorId(id).map(jogo -> {
+            jogoRepository.delete(jogo);
+            return true;
+        }).orElse(false);
     }
 
     public Jogo importarJogoDaRawg(Integer rawgId, StatusJogo status, Boolean favorito) throws IOException, InterruptedException {
-        Optional<Jogo> jogoExistente = jogoRepository.findByRawgId(rawgId);
-
-        if (jogoExistente.isPresent()) {
+        if (jogoRepository.existsByRawgIdAndUsuarioId(rawgId, usuario.id())) {
             throw new JogoJaImportadoException("Este jogo já foi importado para a biblioteca.");
         }
 
@@ -127,6 +124,7 @@ public class JogoService {
 
         Jogo jogo = new Jogo();
 
+        jogo.setUsuarioId(usuario.id());
         jogo.setRawgId(rawgId);
         jogo.setNome(jogoRawg.getNome());
         jogo.setCapaUrl(jogoRawg.getCapaUrl());
@@ -141,6 +139,7 @@ public class JogoService {
     public Page<Jogo> filtrarJogos(StatusJogo status, Boolean favorito, String nome,
                                    String genero, String plataforma, Pageable pageable) {
         Jogo filtro = new Jogo();
+        filtro.setUsuarioId(usuario.id());
         filtro.setStatus(status);
         filtro.setFavorito(favorito);
         filtro.setNome(normalizar(nome));
@@ -158,14 +157,14 @@ public class JogoService {
     }
 
     public Optional<Jogo> atualizarStatus(Long id, StatusJogo status) {
-        return jogoRepository.findById(id).map(jogo -> {
+        return jogoRepository.findByIdAndUsuarioId(id, usuario.id()).map(jogo -> {
             aplicarStatus(jogo, status);
             return jogoRepository.save(jogo);
         });
     }
 
     public Optional<Jogo> atualizarFavorito(Long id, Boolean favorito) {
-        return jogoRepository.findById(id).map(jogo -> {
+        return jogoRepository.findByIdAndUsuarioId(id, usuario.id()).map(jogo -> {
             jogo.setFavorito(favorito);
             return jogoRepository.save(jogo);
         });
@@ -173,7 +172,7 @@ public class JogoService {
 
     @Transactional
     public Optional<Jogo> atualizarProgresso(Long id, ProgressoJogoDTO progresso) {
-        return jogoRepository.findForUpdateById(id).map(jogo -> {
+        return jogoRepository.findForUpdateByIdAndUsuarioId(id, usuario.id()).map(jogo -> {
             if (progresso.horasJogadas() != null) {
                 jogo.setHorasJogadas(progresso.horasJogadas());
             } else if (progresso.horasAdicionais() != null) {
@@ -201,12 +200,12 @@ public class JogoService {
     }
 
     public Optional<Jogo> vincularRawg(Long id, Integer rawgId) throws IOException, InterruptedException {
-        var local = jogoRepository.findById(id);
+        var local = jogoRepository.findByIdAndUsuarioId(id, usuario.id());
         if (local.isEmpty()) {
             return Optional.empty();
         }
         Jogo jogo = local.get();
-        if (jogo.getRawgId() != null || jogoRepository.existsByRawgId(rawgId)) {
+        if (jogo.getRawgId() != null || jogoRepository.existsByRawgIdAndUsuarioId(rawgId, usuario.id())) {
             throw new JogoJaImportadoException("O jogo local ou o ID da RAWG já possui vínculo.");
         }
         JogoRawgDTO dados = rawgService.buscarJogoPorId(rawgId);
@@ -225,7 +224,7 @@ public class JogoService {
     }
 
     public Optional<Jogo> atualizarAvaliacao(Long id, AvaliacaoJogoDTO avaliacao) {
-        return jogoRepository.findById(id).map(jogo -> {
+        return jogoRepository.findByIdAndUsuarioId(id, usuario.id()).map(jogo -> {
 
             if (avaliacao.getNotaPessoal() != null) {
                 jogo.setNotaPessoal(avaliacao.getNotaPessoal());
