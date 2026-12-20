@@ -22,6 +22,7 @@ Funcionalidades já implementadas:
 - Importação de jogos da RAWG com a URL da capa, quando disponível.
 - Registro de horas jogadas e datas de início e conclusão.
 - Listagem paginada de jogos salvos.
+- Dashboard com estatísticas da biblioteca e rankings de gêneros e plataformas.
 - Busca local por nome, gênero e plataforma.
 - Filtro por status e favorito.
 - Atualização de status e favorito.
@@ -134,6 +135,48 @@ ABANDONADO
 ---
 
 ## 📍 Endpoints principais
+
+### 📊 Dashboard
+
+```http
+GET /api/dashboard
+```
+
+Consulte as estatísticas de todos os jogos salvos, sem precisar de uma chave da RAWG.
+
+Exemplo de resposta para uma biblioteca com dois jogos:
+
+```json
+{
+  "totalJogos": 2,
+  "jogosPorStatus": {
+    "QUERO_JOGAR": 0,
+    "JOGANDO": 1,
+    "JOGADO": 0,
+    "ZERADO": 1,
+    "ABANDONADO": 0
+  },
+  "semStatus": 0,
+  "totalFavoritos": 1,
+  "totalAvaliados": 2,
+  "mediaAvaliacoes": 8.5,
+  "totalHorasJogadas": 87.5,
+  "percentualZerados": 50,
+  "rankingGeneros": [
+    { "nome": "RPG", "quantidade": 2 },
+    { "nome": "Aventura", "quantidade": 1 }
+  ],
+  "rankingPlataformas": [
+    { "nome": "PC", "quantidade": 2 }
+  ]
+}
+```
+
+- A média inclui notas zero e ignora jogos sem nota. Sem avaliações, ela retorna `null`.
+- O percentual considera jogos com status `ZERADO` sobre o total da biblioteca, incluindo jogos sem status. Uma biblioteca vazia retorna 0%.
+- Os rankings contam cada jogo uma vez por gênero ou plataforma, mesmo com nomes repetidos na lista separada por vírgulas. Empates seguem a ordem alfabética.
+
+---
 
 ### RAWG API externa
 

@@ -181,4 +181,57 @@ class GamelibApplicationTests {
         jogo.setRawgId(42);
         mvc.perform(patch("/api/jogos/{id}/rawg/42", jogo.getId())).andExpect(status().isConflict());
     }
+
+    @Test
+    void dashboardVazioDistingueAusenciaDeNotasDeNotaZero() throws Exception {
+        mvc.perform(get("/api/dashboard"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalJogos").value(0))
+                .andExpect(jsonPath("$.jogosPorStatus.ZERADO").value(0))
+                .andExpect(jsonPath("$.mediaAvaliacoes").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.percentualZerados").value(0))
+                .andExpect(jsonPath("$.totalHorasJogadas").value(0))
+                .andExpect(jsonPath("$.rankingGeneros").isEmpty())
+                .andExpect(jsonPath("$.rankingPlataformas").isEmpty());
+    }
+
+    @Test
+    void dashboardAgregaGruposSemDuplicarJogosOuIgnorarNotaZero() throws Exception {
+        Jogo primeiro = salvar("A", "RPG, Ação, RPG", "PC, Switch", true, StatusJogo.ZERADO);
+        primeiro.setNotaPessoal(0);
+        primeiro.setHorasJogadas(new java.math.BigDecimal("12.75"));
+        Jogo segundo = salvar("B", "RPG, Ação, RPG", "PC, Switch", false, StatusJogo.ZERADO);
+        segundo.setNotaPessoal(9);
+        segundo.setHorasJogadas(new java.math.BigDecimal("0.50"));
+        salvar("C", " rpg , Puzzle", "pc, PC, ", true, null);
+
+        mvc.perform(get("/api/dashboard"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalJogos").value(3))
+                .andExpect(jsonPath("$.semStatus").value(1))
+                .andExpect(jsonPath("$.jogosPorStatus.ZERADO").value(2))
+                .andExpect(jsonPath("$.jogosPorStatus.JOGANDO").value(0))
+                .andExpect(jsonPath("$.totalFavoritos").value(2))
+                .andExpect(jsonPath("$.totalAvaliados").value(2))
+                .andExpect(jsonPath("$.mediaAvaliacoes").value(4.5))
+                .andExpect(jsonPath("$.totalHorasJogadas").value(13.25))
+                .andExpect(jsonPath("$.percentualZerados").value(66.67))
+                .andExpect(jsonPath("$.rankingGeneros.length()").value(3))
+                .andExpect(jsonPath("$.rankingGeneros[0].quantidade").value(3))
+                .andExpect(jsonPath("$.rankingGeneros[1].nome").value("Ação"))
+                .andExpect(jsonPath("$.rankingPlataformas.length()").value(2))
+                .andExpect(jsonPath("$.rankingPlataformas[0].quantidade").value(3))
+                .andExpect(jsonPath("$.rankingPlataformas[1].quantidade").value(2));
+    }
+
+    @Test
+    void dashboardDesempataPorNomeEIgnoraCamposVazios() throws Exception {
+        salvar("A", "RPG, Aventura", null, false, StatusJogo.JOGADO);
+        salvar("B", null, " ", false, StatusJogo.ABANDONADO);
+        mvc.perform(get("/api/dashboard"))
+                .andExpect(jsonPath("$.rankingGeneros[0].nome").value("Aventura"))
+                .andExpect(jsonPath("$.rankingGeneros[1].nome").value("RPG"))
+                .andExpect(jsonPath("$.rankingPlataformas").isEmpty())
+                .andExpect(jsonPath("$.percentualZerados").value(0));
+    }
 }
