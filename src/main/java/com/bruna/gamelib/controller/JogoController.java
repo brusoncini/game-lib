@@ -1,18 +1,28 @@
 package com.bruna.gamelib.controller;
 
 import com.bruna.gamelib.dto.AvaliacaoJogoDTO;
+import com.bruna.gamelib.dto.RespostaErro;
 import com.bruna.gamelib.dto.RespostaPaginaDTO;
 import com.bruna.gamelib.entity.Jogo;
 import com.bruna.gamelib.enums.StatusJogo;
+import com.bruna.gamelib.exception.PaginacaoInvalidaException;
 import com.bruna.gamelib.service.JogoService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
+import java.io.IOException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.io.IOException;
-
+@Tag(name = "Biblioteca", description = "Jogos salvos e avaliações pessoais")
 @RestController
 @RequestMapping("/api/jogos")
 public class JogoController {
@@ -23,15 +33,27 @@ public class JogoController {
         this.jogoService = jogoService;
     }
 
+    @Operation(summary = "Listar jogos locais por ID crescente",
+            description = "Combina todos os filtros. Busca por trechos sem diferenciar maiúsculas de minúsculas.")
+    @ApiResponse(responseCode = "200", description = "Operação concluída", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "Parâmetros inválidos", content = @Content(schema = @Schema(implementation = RespostaErro.class)))
     @GetMapping
     public RespostaPaginaDTO<Jogo> listarJogos(
             @RequestParam(required = false) StatusJogo status,
             @RequestParam(required = false) Boolean favorito,
+            @Parameter(example = "zelda") @RequestParam(required = false) String nome,
+            @Parameter(example = "RPG") @RequestParam(required = false) String genero,
+            @Parameter(example = "Switch") @RequestParam(required = false) String plataforma,
+            @Parameter(description = "Página a partir de zero", schema = @Schema(minimum = "0"))
             @RequestParam(defaultValue = "0") int page,
+            @Parameter(description = "Jogos por página", schema = @Schema(minimum = "1", maximum = "100"))
             @RequestParam(defaultValue = "10") int size
     ) {
-        Pageable pageable = PageRequest.of(page, size);
-        Page<Jogo> paginaJogos = jogoService.filtrarJogos(status, favorito, pageable);
+        if (page < 0 || size < 1 || size > 100 || (long) page * size > Integer.MAX_VALUE) {
+            throw new PaginacaoInvalidaException();
+        }
+        Pageable pageable = PageRequest.of(page, size, Sort.by("id"));
+        Page<Jogo> paginaJogos = jogoService.filtrarJogos(status, favorito, nome, genero, plataforma, pageable);
 
         return new RespostaPaginaDTO<>(
                 paginaJogos.getContent(),
@@ -42,16 +64,24 @@ public class JogoController {
         );
     }
 
+    @Operation(summary = "Consultar jogo pelo ID local")
+    @ApiResponse(responseCode = "200", description = "Operação concluída", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "404", description = "Jogo não encontrado", content = @Content)
     @GetMapping("/{id}")
     public ResponseEntity<Jogo> buscarJogoPorId(@PathVariable Long id) {
         return jogoService.buscarJogoPorId(id).map(ResponseEntity::ok).orElse(ResponseEntity.notFound().build());
     }
 
+    @Operation(summary = "Salvar jogo manualmente")
+    @ApiResponse(responseCode = "200", description = "Operação concluída", useReturnTypeSchema = true)
     @PostMapping
     public Jogo salvarJogo(@RequestBody Jogo jogo) {
         return jogoService.salvarJogo(jogo);
     }
 
+    @Operation(summary = "Atualizar cadastro do jogo")
+    @ApiResponse(responseCode = "200", description = "Operação concluída", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "404", description = "Jogo não encontrado", content = @Content)
     @PutMapping("/{id}")
     public ResponseEntity<Jogo> atualizarJogo(
             @PathVariable Long id,
@@ -59,6 +89,9 @@ public class JogoController {
         return jogoService.atualizarJogo(id, jogo).map(ResponseEntity::ok).orElse(ResponseEntity.notFound().build());
     }
 
+    @Operation(summary = "Excluir jogo")
+    @ApiResponse(responseCode = "204", description = "Jogo excluído", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Jogo não encontrado", content = @Content)
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deletarJogo(@PathVariable Long id) {
         boolean deletou = jogoService.deletarJogo(id);
@@ -70,6 +103,10 @@ public class JogoController {
         return ResponseEntity.notFound().build();
     }
 
+    @Operation(summary = "Importar jogo da RAWG")
+    @ApiResponse(responseCode = "201", description = "Jogo importado", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "409", description = "Jogo já importado", content = @Content(schema = @Schema(implementation = RespostaErro.class)))
+    @ApiResponse(responseCode = "400", description = "Parâmetros inválidos", content = @Content(schema = @Schema(implementation = RespostaErro.class)))
     @PostMapping("/importar/{rawgId}")
     public ResponseEntity<Jogo> importarJogoDaRawg(
             @PathVariable Integer rawgId,
@@ -82,6 +119,10 @@ public class JogoController {
         return ResponseEntity.status(201).body(jogoImportado);
     }
 
+    @Operation(summary = "Alterar status")
+    @ApiResponse(responseCode = "200", description = "Operação concluída", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "404", description = "Jogo não encontrado", content = @Content)
+    @ApiResponse(responseCode = "400", description = "Parâmetros inválidos", content = @Content(schema = @Schema(implementation = RespostaErro.class)))
     @PatchMapping("/{id}/status")
     public ResponseEntity<Jogo> atualizarStatus(
             @PathVariable Long id,
@@ -90,6 +131,10 @@ public class JogoController {
         return jogoService.atualizarStatus(id, status).map(ResponseEntity::ok).orElse(ResponseEntity.notFound().build());
     }
 
+    @Operation(summary = "Marcar ou desmarcar favorito")
+    @ApiResponse(responseCode = "200", description = "Operação concluída", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "404", description = "Jogo não encontrado", content = @Content)
+    @ApiResponse(responseCode = "400", description = "Parâmetros inválidos", content = @Content(schema = @Schema(implementation = RespostaErro.class)))
     @PatchMapping("/{id}/favorito")
     public ResponseEntity<Jogo> atualizarFavorito(
             @PathVariable Long id,
@@ -98,6 +143,10 @@ public class JogoController {
         return jogoService.atualizarFavorito(id, favorito).map(ResponseEntity::ok).orElse(ResponseEntity.notFound().build());
     }
 
+    @Operation(summary = "Atualizar nota de 0 a 10 ou comentário")
+    @ApiResponse(responseCode = "200", description = "Operação concluída", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "404", description = "Jogo não encontrado", content = @Content)
+    @ApiResponse(responseCode = "400", description = "Nota inválida", content = @Content(schema = @Schema(implementation = RespostaErro.class)))
     @PatchMapping("/{id}/avaliacao")
     public ResponseEntity<Jogo> atualizarAvaliacao(
             @PathVariable Long id,

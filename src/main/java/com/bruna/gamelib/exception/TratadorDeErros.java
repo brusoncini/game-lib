@@ -37,6 +37,16 @@ public class TratadorDeErros {
         return ResponseEntity.badRequest().body(resposta);
     }
 
+    @ExceptionHandler(PaginacaoInvalidaException.class)
+    public ResponseEntity<RespostaErro> tratarPaginacao(PaginacaoInvalidaException erro) {
+        return ResponseEntity.badRequest().body(new RespostaErro(400, "Paginação inválida", erro.getMessage()));
+    }
+
+    @ExceptionHandler(RawgIndisponivelException.class)
+    public ResponseEntity<RespostaErro> tratarRawgIndisponivel(RawgIndisponivelException erro) {
+        return ResponseEntity.status(503).body(new RespostaErro(503, "RAWG indisponível", erro.getMessage()));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<RespostaErro> tratarErroGenerico(Exception erro) {
         RespostaErro resposta = new RespostaErro(

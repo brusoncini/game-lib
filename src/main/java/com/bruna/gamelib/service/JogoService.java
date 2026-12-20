@@ -7,6 +7,8 @@ import com.bruna.gamelib.enums.StatusJogo;
 import com.bruna.gamelib.exception.JogoJaImportadoException;
 import com.bruna.gamelib.exception.NotaInvalidaException;
 import com.bruna.gamelib.repository.JogoRepository;
+import org.springframework.data.domain.Example;
+import org.springframework.data.domain.ExampleMatcher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -82,20 +84,23 @@ public class JogoService {
         return jogoRepository.save(jogo);
     }
 
-    public Page<Jogo> filtrarJogos(StatusJogo status, Boolean favorito, Pageable pageable) {
-        if (status != null && favorito != null) {
-            return jogoRepository.findByStatusAndFavorito(status, favorito, pageable);
-        }
+    public Page<Jogo> filtrarJogos(StatusJogo status, Boolean favorito, String nome,
+                                   String genero, String plataforma, Pageable pageable) {
+        Jogo filtro = new Jogo();
+        filtro.setStatus(status);
+        filtro.setFavorito(favorito);
+        filtro.setNome(normalizar(nome));
+        filtro.setGenero(normalizar(genero));
+        filtro.setPlataforma(normalizar(plataforma));
 
-        if (status != null) {
-            return jogoRepository.findByStatus(status, pageable);
-        }
+        ExampleMatcher matcher = ExampleMatcher.matchingAll()
+                .withIgnoreCase()
+                .withStringMatcher(ExampleMatcher.StringMatcher.CONTAINING);
+        return jogoRepository.findAll(Example.of(filtro, matcher), pageable);
+    }
 
-        if (favorito != null) {
-            return jogoRepository.findByFavorito(favorito, pageable);
-        }
-
-        return jogoRepository.findAll(pageable);
+    private String normalizar(String valor) {
+        return valor == null || valor.isBlank() ? null : valor.strip();
     }
 
     public Optional<Jogo> atualizarStatus(Long id, StatusJogo status) {

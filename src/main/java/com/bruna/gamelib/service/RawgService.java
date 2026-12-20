@@ -1,6 +1,7 @@
 package com.bruna.gamelib.service;
 
 import com.bruna.gamelib.dto.JogoRawgDTO;
+import com.bruna.gamelib.exception.RawgIndisponivelException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,9 +28,16 @@ public class RawgService {
     private final HttpClient client = HttpClient.newHttpClient();
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    private String obterChave() {
+        if (apiKey.isBlank()) {
+            throw new RawgIndisponivelException();
+        }
+        return apiKey;
+    }
+
     public List<JogoRawgDTO> buscarJogosPorNome(String nome) throws Exception {
         String nomeCodificado = URLEncoder.encode(nome, StandardCharsets.UTF_8);
-        String url = apiUrl + "/games?key=" + apiKey + "&search=" + nomeCodificado;
+        String url = apiUrl + "/games?key=" + obterChave() + "&search=" + nomeCodificado;
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(url))
@@ -107,7 +115,7 @@ public class RawgService {
     }
 
     public JogoRawgDTO buscarJogoPorId(Integer id) throws IOException, InterruptedException {
-        String url = apiUrl + "/games/" + id + "?key=" + apiKey;
+        String url = apiUrl + "/games/" + id + "?key=" + obterChave();
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(url))
